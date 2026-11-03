@@ -32,7 +32,7 @@ from columnflow.hist_util import create_hist_from_variables, fill_hist
 from columnflow.util import maybe_import, DotDict
 from columnflow.types import TYPE_CHECKING
 
-from hbt.selection.trigger import trigger_selection
+from hbt.selection.trigger import trigger_selection, emulated_trigobj
 from hbt.selection.lepton import lepton_selection
 from hbt.selection.jet import jet_selection
 import hbt.production.processes as process_producers
@@ -41,6 +41,7 @@ from hbt.production.features import cutflow_features
 from hbt.production.patches import patch_ecalBadCalibFilter
 from hbt.util import (
     IF_DATASET_HAS_LHE_WEIGHTS, IF_RUN_3, IF_RUN_3_2022_2023, IF_RUN_3_2024, IF_DATA, IF_DATASET_HAS_TAG,
+    IF_DATASET_IS_FASTSIM,
 )
 
 np = maybe_import("numpy")
@@ -96,6 +97,7 @@ def dy_drop_tautau_setup(self: Selector, task: law.Task, **kwargs) -> None:
         cutflow_features, attach_coffea_behavior, IF_DATA(patch_ecalBadCalibFilter),
         IF_DATASET_HAS_LHE_WEIGHTS(pdf_weights, pdf_weights_raw, murmuf_weights, murmuf_weights_raw),
         IF_DATASET_HAS_TAG("dy_drop_tautau")(dy_drop_tautau), IF_RUN_3_2024(fill_btag_wp_count_hists),
+        IF_DATASET_IS_FASTSIM(emulated_trigobj),
     },
     produces={
         jet_id, fatjet_id, trigger_selection, lepton_selection, jet_selection, mc_weight, pu_weight, ps_weights,
@@ -159,6 +161,9 @@ def default(
     if self.has_dep(jet_veto_map):
         events, veto_result = self[jet_veto_map](events, **kwargs)
         results += veto_result
+
+    if self.dataset_inst.has_tag("fastsim"):
+        events = self[emulated_trigobj](events, **kwargs)
 
     # trigger selection
     events, trigger_results = self[trigger_selection](events, **kwargs)

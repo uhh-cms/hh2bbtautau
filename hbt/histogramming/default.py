@@ -297,6 +297,7 @@ for weight_name in [
     "trigger_weight",
     "dy_weight",
     "top_pt_weight",
+    "fastsim_weight",
 ]:
     default.derive(f"no_{weight_name}", cls_dict={"drop_weights": {weight_name}})
 

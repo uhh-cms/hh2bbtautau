@@ -12,7 +12,9 @@ from hbt.calibration.met import recoil_corrected_met
 
 from columnflow.util import maybe_import
 
-from hbt.util import IF_DATASET_HAS_HIGGS, IF_DATASET_HAS_TOP, IF_DATASET_IS_DY, IF_DATASET_HAS_SINGLE_BOSON
+from hbt.util import (
+    IF_DATASET_HAS_HIGGS, IF_DATASET_HAS_TOP, IF_DATASET_IS_DY, IF_DATASET_HAS_SINGLE_BOSON, IF_DATASET_IS_FASTSIM,
+)
 
 ak = maybe_import("awkward")
 
@@ -24,6 +26,8 @@ ak = maybe_import("awkward")
         IF_DATASET_HAS_TOP(gen_top_lookup),
         IF_DATASET_IS_DY(gen_dy_lookup),
         IF_DATASET_HAS_SINGLE_BOSON(gen_dilepton, recoil_corrected_met),
+        # gen particles for fastsim scale factors
+        IF_DATASET_IS_FASTSIM("GenPart.{pt,eta,phi,iso}", "GenVisTau.genPartIdxMother"),
     },
     produces={
         cf_default,
@@ -31,6 +35,7 @@ ak = maybe_import("awkward")
         IF_DATASET_HAS_TOP(gen_top_lookup),
         IF_DATASET_IS_DY(gen_dy_lookup),
         IF_DATASET_HAS_SINGLE_BOSON(gen_dilepton, recoil_corrected_met),
+        IF_DATASET_IS_FASTSIM("GenPart.{pt,eta,phi,iso}", "GenVisTau.genPartIdxMother"),
     },
     check_produced_columns=False,
 )
