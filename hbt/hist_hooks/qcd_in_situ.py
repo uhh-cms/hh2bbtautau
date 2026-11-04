@@ -61,6 +61,10 @@ logger = law.logger.get_logger(__name__)
 DATA_CR_PROCESS = "qcd_cr_data"
 BKG_CR_PROCESS = "qcd_cr_{name}"
 
+# strictly positive floor applied by combine to the sum of the control region processes per bin
+# (kInSituFloor in CMSHistErrorPropagator / CMSHistSum of the in-situ combine fork)
+IN_SITU_FLOOR = 1e-9
+
 
 # helper to convert a histogram to a number object containing bin values and uncertainties
 # from variances stored in an array of values
@@ -433,8 +437,82 @@ def add_hooks(analysis_inst: od.Analysis) -> None:
             for config_inst in hists.keys()
         }
 
+    def qcd_in_situ_merge_per_config(
+        config_inst: od.Config,
+        hists: dict[od.Process, Any],
+        *,
+        floor: float = IN_SITU_FLOOR,
+        target_process: str = "qcd",
+    ) -> dict[od.Process, Any]:
+        """
+        Merges the control region processes (data copy and background copies) found in *hists* into a single qcd
+        histogram, as combine does when evaluating the in-situ group: sum of the copies, including the frozen factor
+        of -1 carried by the background copies, floored at *floor* per bin. Intended for pre-/post-fit plots from
+        shapes produced by combine harvester (cf.cms.PlotPostfitFromModel1D), where every copy arrives as its own
+        process. The merged histogram is stored under the config process *target_process*.
+        """
+        import numpy as np
+
+        data_proc = config_inst.get_process(DATA_CR_PROCESS, default=None)
+        data_hist = hists.pop(data_proc, None) if data_proc else None
+        bkg_hists = {
+            proc_inst: hists.pop(proc_inst)
+            for proc_inst in list(hists)
+            if proc_inst.has_tag("qcd_cr") and proc_inst != data_proc
+        }
+        if data_hist is None:
+            if bkg_hists:
+                logger.warning(
+                    f"no '{DATA_CR_PROCESS}' histogram found in config '{config_inst.name}', dropping the "
+                    f"{len(bkg_hists)} control region background copies without merging",
+                )
+            return hists
+
+        qcd_hist = data_hist.copy()
+        if bkg_hists:
+            bkg_sum = sum_hists(list(bkg_hists.values()))
+            bkg_values = bkg_sum.view(flow=True).value
+            # shapes from the workspace carry the factor of -1 of the copies; when the sum is positive, the factor
+            # was evidently not applied (e.g. raw datacard shapes) and the subtraction is done here instead
+            if float(np.sum(bkg_values)) > 0:
+                logger.warning(
+                    f"sum of control region background copies in config '{config_inst.name}' is positive, "
+                    "assuming the factor of -1 was not applied and subtracting the copies",
+                )
+                bkg_values = -bkg_values
+            qcd_hist.view(flow=True).value[...] += bkg_values
+            qcd_hist.view(flow=True).variance[...] += bkg_sum.view(flow=True).variance
+
+        # apply the floor per bin
+        values = qcd_hist.view(flow=True).value
+        n_floored = int(np.sum(values < floor))
+        if n_floored:
+            logger.info(
+                f"in-situ qcd estimate in config '{config_inst.name}': {n_floored} bin(s) below {floor} floored, "
+                f"total deficit {float(np.sum(np.maximum(floor - values, 0.0))):.3f}",
+            )
+        values[...] = np.maximum(values, floor)
+
+        qcd_proc = config_inst.get_process(target_process)
+        hists[qcd_proc] = sum_hists([hists[qcd_proc], qcd_hist]) if qcd_proc in hists else qcd_hist
+        return hists
+
+    def qcd_in_situ_merge(
+        task: law.Task,
+        hists: dict[od.Config, dict[od.Process, Any]],
+        category_name: str,
+        variable_name: str,
+        **kwargs,
+    ) -> dict[od.Config, dict[od.Process, Any]]:
+        return {
+            config_inst: qcd_in_situ_merge_per_config(config_inst, hists[config_inst], **kwargs)
+            for config_inst in hists.keys()
+        }
+
     # add different hook variations
     analysis_inst.x.hist_hooks.qcd_in_situ = qcd_in_situ
+    # merging of control region copies into one qcd process for pre-/post-fit plots from harvester shapes
+    analysis_inst.x.hist_hooks.qcd_in_situ_merge = qcd_in_situ_merge
     analysis_inst.x.hist_hooks.qcd_in_situ_from_ss_iso = functools.partial(qcd_in_situ, shape_transfer="from_ss_iso")
     # variant with only mc statistics in the control region templates (data template without autoMCStats)
     analysis_inst.x.hist_hooks.qcd_in_situ_mcvar = functools.partial(qcd_in_situ, variance_strategy="mc")

@@ -265,3 +265,16 @@ def default_qcd_in_situ_test_shifts(self) -> None:
         "CMS_top_pT_reweighting", "CMS_btag_*", "CMS_eff_t_*", "CMS_DY_*",
     ])
     self.init_cleanup()
+
+
+# variants of the test model with kinematic variables instead of the dnn score, for pre-fit plots with
+# hbt.PlotShiftedVariablesFromModelInSitu1D and for post-fit plots from fit results of the dnn score cards
+default_qcd_in_situ_test_shifts_dilep_vis_dr = default_qcd_in_situ_test_shifts.derive(
+    "default_qcd_in_situ_test_shifts_dilep_vis_dr",
+    cls_dict={"variable": "dilep_vis_dr"},
+)
+
+default_qcd_in_situ_test_shifts_dilep_reg_dr = default_qcd_in_situ_test_shifts.derive(
+    "default_qcd_in_situ_test_shifts_dilep_reg_dr",
+    cls_dict={"variable": "dilep_reg_dr"},
+)

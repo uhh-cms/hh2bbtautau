@@ -689,6 +689,14 @@ def add_config(
         "sm_dylep": (sm_dylep_group := [*signals_sm, *backgrounds_dylep]),
         "sm_dylep_data": ["data", *sm_dylep_group],
         "bkg_data": ["data"] + backgrounds,
+        # variants for the in-situ qcd estimation: the qcd process is replaced by the control region copies created
+        # by the "qcd_in_situ" hist hook, which the hbt.PlotShiftedVariables*InSitu1D tasks merge back into "qcd"
+        "backgrounds_insitu": (backgrounds_insitu := [
+            *[name for name in backgrounds if name != "qcd"],
+            *[proc_inst.name for proc_inst in cfg.processes if proc_inst.has_tag("qcd_cr")],
+        ]),
+        "sm_insitu": (sm_insitu_group := [*signals_sm, *backgrounds_insitu]),
+        "sm_data_insitu": ["data", *sm_insitu_group],
     }
     cfg.x.default_process_group = "sm_data"
 
@@ -819,6 +827,8 @@ def add_config(
         ]),
         "sm_ggf_data": sm_ggf_group + data_group,
         "sm_data": sm_group + data_group,
+        # the in-situ qcd estimation needs the same datasets (the control region copies are filled by the hist hook)
+        "sm_data_insitu": sm_group + data_group,
         "sm_data_unstitched": sm_group_unstitched + data_group,
         "bkg_data": backgrounds + data_group,
         "bkg_data_unstitched": backgrounds_unstitched + data_group,

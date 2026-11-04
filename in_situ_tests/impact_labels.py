@@ -223,7 +223,7 @@ def rename_nuisance(name):
 
     fixed = {
         "CMS_top_pT_reweighting": "top-quark p_{T} reweighting",
-        "THU_HH": r"\sigma^{ggF}_{HH} (\kappa_{\lambda}-dependent)",
+        "THU_HH": r"QCD_{scale} + m^{top} (HH)",
         "QCD_rate_unc": "QCD rate unc. (10%)",
     }
     return fixed.get(name)
