@@ -1099,10 +1099,30 @@ def add_config(
                         ]
                 raise NotImplementedError(f"btag WP efficiency group not implemented for dataset {dataset_inst.name}")
 
+            # fixed WP method with separate heavy (comb) and light corrections from the official BTV file
+            # (see https://btv-wiki.docs.cern.ch/PerformanceCalibration/fixedWPSFRecommendations)
             cfg.x.btag_wp_sf_config = BTagWPSFConfig(
                 jet_name="Jet",
                 btag_column=cfg.x.btag_default.jet_column,
-                correction_set="UParTAK4_merged",
+                correction_set="UParTAK4_comb",
+                correction_set_light="UParTAK4_light",
+                wp_values_correction_set="UParTAK4_wp_values",
+                weight_name=cfg.x.btag_default.weight_column,
+                # heavy and light variations are varied independently, the other flavor stays at central
+                # (column postfix -> (heavy systematic, light systematic))
+                systs_hl={
+                    f"{unc}_{direction}": (
+                        f"{direction}_{kind}" if flav == "hf" else "central",
+                        f"{direction}_{kind}" if flav == "lf" else "central",
+                    )
+                    for unc, flav, kind in [
+                        ("hf_corr", "hf", "correlated"),
+                        ("hf_uncorr", "hf", "uncorrelated"),
+                        ("lf_corr", "lf", "correlated"),
+                        ("lf_uncorr", "lf", "uncorrelated"),
+                    ]
+                    for direction in ["up", "down"]
+                },
                 btag_wps={
                     name: value for name, value in cfg.x.btag_working_points.upart.items()
                     if name != "xxtight"
@@ -1714,7 +1734,6 @@ def add_config(
                 # f"{cfg.x.met_name}.phi": f"{cfg.x.met_name}.phi_{{name}}",
             },
         )
-
     # start at id=50
     # TODO: 2024: the tau_stat* uncertainties are currently not present in TAU correction weight files, and if they
     # won't be added by design, we should add different tau systematics here for 2024
@@ -1770,24 +1789,30 @@ def add_config(
     add_shift_aliases(cfg, "mer", {"Muon.pt": "Muon.pt_res_{direction}"})
 
     # btagging shifts
-    cfg.x.btag_unc_names = [  # TODO: 2024: update unc names
-        "hf", "lf",
-        "hfstats1", "hfstats2",
-        "lfstats1", "lfstats2",
-        "cferr1", "cferr2",
-    ]
+    if year == 2024:
+        # fixed WP method, heavy/light flavor variations, split into parts correlated and uncorrelated across years
+        cfg.x.btag_unc_names = ["hf_corr", "hf_uncorr", "lf_corr", "lf_uncorr"]
+    else:
+        # shape method
+        cfg.x.btag_unc_names = [
+            "hf", "lf",
+            "hfstats1", "hfstats2",
+            "lfstats1", "lfstats2",
+            "cferr1", "cferr2",
+        ]
     for i, unc in enumerate(cfg.x.btag_unc_names):
         cfg.add_shift(name=f"btag_{unc}_up", id=111 + 2 * i, type="shape")
         cfg.add_shift(name=f"btag_{unc}_down", id=112 + 2 * i, type="shape")
-        unc_no_suffix = unc.replace(f"_{year}{cfg.x.full_postfix}", "")
-        add_shift_aliases(
-            cfg,
-            f"btag_{unc}",
-            {
+        if year == 2024:
+            weight_column = cfg.x.btag_wp_sf_config.weight_name
+            aliases = {weight_column: f"{weight_column}_{unc}_{{direction}}"}
+        else:
+            unc_no_suffix = unc.replace(f"_{year}{cfg.x.full_postfix}", "")
+            aliases = {
                 "normalized_btag_weight_pnet": f"normalized_btag_weight_pnet_{unc_no_suffix}_{{direction}}",
                 "normalized_njet_btag_weight_pnet": f"normalized_njet_btag_weight_pnet_{unc_no_suffix}_{{direction}}",
-            },
-        )
+            }
+        add_shift_aliases(cfg, f"btag_{unc}", aliases)
 
     cfg.add_shift(name="pdf_up", id=131, type="shape", tags={"lhe_weight"})
     cfg.add_shift(name="pdf_down", id=132, type="shape", tags={"lhe_weight"})
@@ -1911,14 +1936,14 @@ def add_config(
                 vnano=12,
                 era="23DSep23-Summer23BPix",
                 pog_directories={"dc": "Collisions23"},
-                snapshot=CATSnapshot(btv="2025-08-20", dc="2026-05-28", egm="2025-12-15", jme="2026-07-15", lum="2024-01-31", muo="2026-06-18", tau="2025-12-25"),  # noqa: E501
+                snapshot=CATSnapshot(btv="2026-11-05", dc="2026-05-28", egm="2025-12-15", jme="2026-07-15", lum="2024-01-31", muo="2026-06-18", tau="2025-12-25"),  # noqa: E501
             ),
             (2024, "", 15): CATInfo(
                 run=3,
                 vnano=15,
                 era="24CDEReprocessingFGHIPrompt-Summer24",
                 pog_directories={"dc": "Collisions24"},
-                snapshot=CATSnapshot(btv="2026-03-10", dc="2026-08-04", egm="2025-12-15", jme="2026-07-16", lum="2026-04-15", muo="2026-06-18", tau="2026-01-14"),  # noqa: E501
+                snapshot=CATSnapshot(btv="2026-10-20", dc="2026-08-04", egm="2025-12-15", jme="2026-07-16", lum="2026-04-15", muo="2026-06-18", tau="2026-01-14"),  # noqa: E501
             ),
         }[(year, campaign.x.postfix, vnano)]
     else:
@@ -1966,14 +1991,10 @@ def add_config(
     # jet veto map
     add_external("jet_veto_map", (cat_info.get_file("jme", "jetvetomaps.json.gz"), "v1"))
     # btag scale factor
-    if run == 3 and year == 2024:
-        add_external("btag_wp_sf_corr", (f"{central_hbt_dir}/custom_btv_files/btag_merged_2024_2026-03-10.json.gz", "v1"))  # noqa: E501
+    if run == 3 and year >= 2024:
+        add_external("btag_wp_sf_corr", (cat_info.get_file("btv", "btagging.json.gz"), "v1"))
     else:
-        # tmp fix for 23post, see https://trello.com/c/DbgRNT7o/24-change-23post-btagsfcorr-back-to-cat-deployed-file
-        if (year, campaign.x.postfix) == (2023, "BPix"):
-            add_external("btag_sf_corr", ("/afs/cern.ch/work/v/vanderli/public/btv/tmpSFs/2023_Summer23BPix/btagging_v3.json", "v1"))  # noqa: E501
-        else:
-            add_external("btag_sf_corr", (cat_info.get_file("btv", "btagging.json.gz"), "v1"))  # noqa: E501
+        add_external("btag_sf_corr", (cat_info.get_file("btv", "btagging.json.gz"), "v1"))  # noqa: E501
     # Tobias' tautauNN (https://github.com/uhh-cms/tautauNN)
     # add_external("res_pdnn", (f"{central_hbt_dir}/res_models/res_prod3/model_fold0.tgz", "v1"))
     # non-parametric (flat) training up to mX = 800 GeV
