@@ -466,8 +466,8 @@ class default(HBTInferenceModel):
             for name in config_inst.x.btag_unc_names:
                 btag_map[name].append(config_inst)
         for name, config_insts in btag_map.items():
-            # decorrelate hf/lfstats across years, correlate others
-            if re.match(r"^(l|h)fstats(1|2)$", name):
+            # decorrelate hf/lfstats (shape method) and *_uncorr (fixed WP method) across years, correlate others
+            if re.match(r"^((l|h)fstats(1|2)|(h|l)f_uncorr)$", name):
                 for config_inst in config_insts:
                     self.add_parameter(
                         f"CMS_btag_{name}_{self.campaign_keys[config_inst]}",
