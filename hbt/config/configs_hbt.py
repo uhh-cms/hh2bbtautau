@@ -153,6 +153,43 @@ def add_config(
         processes=[procs.n.multiboson, procs.n.ewk],
     )
 
+    # fastsim processes
+    # in cmsdb, fastsim datasets map to the same physics processes as their fullsim counterparts, but here they need
+    # dedicated processes so that fastsim and fullsim datasets are neither stitched nor normalized together, and can be
+    # plotted separately; fastsim datasets are remapped to these processes when added below
+    # (note: ids are stored in the process_id column of selection outputs and should be kept stable)
+    fastsim_procs = {}
+    if any(dataset.has_tag("fastsim") for dataset in campaign.datasets):
+        for fullsim_name, fastsim_id, fullsim_parent_names in [
+            ("tt", 1400, []),
+            ("tt_sl", 1410, ["tt"]),
+            ("tt_dl", 1420, ["tt"]),
+            ("tt_fh", 1430, ["tt"]),
+            ("dy", 59000, []),
+            ("dy_m50toinf", 59100, ["dy"]),
+            ("dy_ee", 59200, ["dy"]),
+            ("dy_tautau", 59300, ["dy"]),
+            ("dy_mumu", 59400, ["dy"]),
+            ("dy_ee_m50toinf", 59210, ["dy_ee", "dy_m50toinf"]),
+            ("dy_tautau_m50toinf", 59310, ["dy_tautau", "dy_m50toinf"]),
+            ("dy_mumu_m50toinf", 59410, ["dy_mumu", "dy_m50toinf"]),
+        ]:
+            fullsim_proc = procs.get(fullsim_name)
+            fastsim_proc = od.Process(
+                name=f"{fullsim_name}_fastsim",
+                id=fastsim_id,
+                label=f"{fullsim_proc.label} (FastSim)",
+                color=fullsim_proc.color,
+                # copy cross sections to not share Number instances with the fullsim process
+                xsecs={ecm: xsec.copy() for ecm, xsec in fullsim_proc.xsecs.items()},
+                aux=dict(fullsim_proc.aux),
+            )
+            for fullsim_parent_name in fullsim_parent_names:
+                fastsim_procs[fullsim_parent_name].add_process(fastsim_proc)
+            if not fullsim_parent_names:
+                procs.add(fastsim_proc)
+            fastsim_procs[fullsim_name] = fastsim_proc
+
     cfg.x.hh_points = DotDict.wrap({
         "ggf_keys": ["kl"],
         "ggf": [
@@ -455,6 +492,16 @@ def add_config(
 
         # add the dataset
         dataset = cfg.add_dataset(campaign.get_dataset(dataset_name))
+        # remap fastsim datasets to the dedicated fastsim processes (see above)
+        if dataset.has_tag("fastsim"):
+            if len(dataset.processes) != 1 or dataset.processes.get_first().name not in fastsim_procs:
+                raise ValueError(
+                    f"fastsim dataset '{dataset.name}' must have exactly one process with a fastsim counterpart, "
+                    f"found {', '.join(dataset.processes.names())}",
+                )
+            fastsim_proc = fastsim_procs[dataset.processes.get_first().name]
+            dataset.processes.clear()
+            dataset.add_process(fastsim_proc)
         # add tags to datasets
         # real data
         if dataset.name.startswith("data_e_"):
