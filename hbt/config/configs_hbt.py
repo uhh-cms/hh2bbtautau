@@ -2137,13 +2137,12 @@ def add_config(
         trigger_sf_internal_subpath = f"AnalysisCore-{cclub_long_hash}/data/TriggerScaleFactors"
 
         # fastsim scale factors
-        # TODO: move payloads to central_hbt_dir, otherwise BundleExternalFiles requires access to the dust area
         if year == 2024:
-            fastsim_sfs_dir = "/data/dust/user/wolfmor/hh2bbtautau/fastsimnnscalefactors/payloads/Run3_2024_NanoAODv15_correctionlib"  # noqa: E501
+            fastsim_sfs_dir = f"{central_hbt_dir}/custom_fastsim_files"
             add_external("fastsim_sf", {
-                "electron": (f"{fastsim_sfs_dir}/EGM/Electron/fastsim_sf_2024_Electron_wp80iso.correctionlib.json", "v1"),  # noqa: E501
-                "muon": (f"{fastsim_sfs_dir}/MUO/Muon/fastsim_sf_2024_Muon_pfiso_tight.correctionlib.json", "v1"),  # noqa: E501
-                "tau": (f"{fastsim_sfs_dir}/TAU/Tau/fastsim_sf_2024_Tau_medium.correctionlib.json", "v1"),  # noqa: E501
+                "electron": (f"{fastsim_sfs_dir}/fastsim_sf_2024_Electron_wp80iso.correctionlib.json", "v1"),
+                "muon": (f"{fastsim_sfs_dir}/fastsim_sf_2024_Muon_pfiso_tight.correctionlib.json", "v1"),
+                "tau": (f"{fastsim_sfs_dir}/fastsim_sf_2024_Tau_medium.correctionlib.json", "v1"),
             })
             cfg.x.fastsim_sf_names = DotDict(
                 electron="fastsim_sf_2024_Electron_wp80iso",
