@@ -827,13 +827,13 @@ def add_config(
         "backgrounds": (backgrounds := [
             # ! this "mindlessly" includes all non-signal MC datasets from above
             dataset.name for dataset in cfg.datasets
-            if dataset.is_mc and not dataset.has_tag("signal")
+            if dataset.is_mc and not dataset.has_tag({"signal", "fastsim"}, mode=any)
         ]),
         "backgrounds_unstitched": (backgrounds_unstitched := [
             dataset.name for dataset in cfg.datasets
             if (
                 dataset.is_mc and
-                not dataset.has_tag("signal") and
+                not dataset.has_tag({"signal", "fastsim"}, mode=any) and
                 not dataset.has_tag({"dy_stitched", "w_lnu_stitched"}, mode=any)
             )
         ]),
