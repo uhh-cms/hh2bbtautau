@@ -177,19 +177,16 @@ def default_init(self: Producer, **kwargs) -> None:
     super(default, self).init_func(**kwargs)
 
     if self.produce_weights:
-        # TODO: trigger scale factor inputs aren't available yet for 2025/2026 -> flat placeholder (SF = 1) 
-        self.trigger_weight_cls = (
-            trigger_weight_placeholder
-            if self.config_inst.campaign.x.year >= 2025
-            else trigger_weight
-        )
+        # TODO: trigger scale factor inputs aren't available yet for 2025/2026 -> flat placeholder (SF = 1)
+        self.trigger_weight_cls = trigger_weight
+        
         weight_producers = {
             tau_weights,
             electron_id_weights,
             electron_reco_weights,
             muon_id_weights,
             muon_iso_weights,
-            self.trigger_weight_cls
+            self.trigger_weight_cls,
         }
 
         if self.dataset_inst.has_tag("ttbar"):

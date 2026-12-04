@@ -112,7 +112,7 @@ def add_lazy_config(
 
     analysis_hbt.configs.add_lazy_factory(config_name, create_factory(config_id))
     if add_limited:
-        analysis_hbt.configs.add_lazy_factory(f"{config_name}_limited", create_factory(config_id + 200, "_limited", 2))
+        analysis_hbt.configs.add_lazy_factory(f"{config_name}_limited", create_factory(config_id + 200, "_limited", 100))
 
 
 # 2022, preEE
