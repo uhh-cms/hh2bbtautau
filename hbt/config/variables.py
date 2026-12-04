@@ -114,6 +114,12 @@ def add_variables(config: od.Config) -> None:
         x_title="Leading jet muEF",
     )
     add_variable(
+        name="jet1_btag",
+        expression=f"Jet.{config.x.btag_default.jet_column}[:,0]",
+        binning=(40, 0.0, 1.0),
+        x_title=f"Leading jet {config.x.btag_default.btv_name} b-tag score",
+    )
+    add_variable(
         name="jet2_pt",
         expression="Jet.pt[:,1]",
         binning=(40, 0.0, 400.0),
@@ -1031,6 +1037,25 @@ def add_variables(config: od.Config) -> None:
         x_title="E2E latent space bins",
         aux={"inputs": ["e2e_model1_bin*"]},
     )
+
+    # triggers
+    for startid, triggergroup in [
+        (100, "single muon triggers"),
+        (200, "single electron triggers"),
+        (300, "mu-tau triggers"),
+        (400, "e-tau triggers"),
+        (500, "tau-tau triggers"),
+        (600, "vbf triggers"),
+        (700, "tau tau jet triggers"),
+        (800, "quadjet triggers"),
+    ]:
+        add_variable(
+            name=triggergroup.replace("-", "").replace(" ", "_"),
+            expression="matched_trigger_ids",
+            binning=(20, startid, startid + 20),
+            x_title=triggergroup,
+            aux={"overflow": False, "underflow": False},
+        )
 
     #
     # add variations for different variables with different selections

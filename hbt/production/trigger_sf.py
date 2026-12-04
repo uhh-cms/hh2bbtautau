@@ -278,9 +278,11 @@ def create_trigger_weight(
     channel: od.Channel,
     first_trigger_matched: ak.Array,
     second_trigger_matched: ak.Array,
+    is_fastsim: bool = False,
 ) -> ak.Array:
     """
-    Create the trigger weight for a given channel.
+    Create the trigger weight for a given channel. For fastsim, the trigger decisions are emulated with an
+    efficiency of one, so that the weight is given by the data efficiency alone.
     """
     trigger_eff_data = calculate_correlated_ditrigger_efficiency(
         first_trigger_matched,
@@ -296,6 +298,16 @@ def create_trigger_weight(
         second_trigger_common_object_eff_mc,
         second_trigger_other_object_eff_mc,
     )
+
+    # for fastsim, use an mc efficiency of one for all matched events in the channel (regardless of the mc efficiency
+    # evaluated from the correction, which could be zero), and keep the values of all other events (zeros outside the
+    # channel which result in nan and are treated below)
+    if is_fastsim:
+        trigger_eff_mc = ak.where(
+            (events.channel_id == channel.id) & (first_trigger_matched | second_trigger_matched),
+            1.0,
+            trigger_eff_mc,
+        )
 
     # calculate the ratio
     trigger_weight = trigger_eff_data / trigger_eff_mc
@@ -339,6 +351,8 @@ def etau_mutau_trigger_weight(
     Produces trigger weight for events that fall into the etau and mutau categories. Requires several external files
     and configs in the analysis config.
     """
+    is_fastsim = self.dataset_inst.has_tag("fastsim")
+
     # create e/mu object-level masks for events in the etau and mutau channel, selecting only the leading lepton for
     # which the trigger efficiencies were initially calculated (we used the same lepton for matching in the selection)
 
@@ -458,6 +472,7 @@ def etau_mutau_trigger_weight(
             channel,
             ((events.channel_id == channel.id) & single_l_trigger_passed),
             ((events.channel_id == channel.id) & cross_lt_trigger_passed),
+            is_fastsim=is_fastsim,
         )
 
         if self.config_inst.campaign.x.year in {2023, 2024}:
@@ -512,6 +527,7 @@ def etau_mutau_trigger_weight(
                 channel,
                 single_triggered,
                 cross_triggered,
+                is_fastsim=is_fastsim,
             )
 
             if self.config_inst.campaign.x.year in {2023, 2024}:
@@ -543,6 +559,7 @@ def etau_mutau_trigger_weight(
                     channel,
                     single_triggered,
                     cross_triggered,
+                    is_fastsim=is_fastsim,
                 )
 
                 if self.config_inst.campaign.x.year in {2023, 2024}:
@@ -596,6 +613,7 @@ def tautau_trigger_weight(
     Produces trigger weight for events that fall into the tautau category. Requires several external file and configs
     in the analysis config.
     """
+    is_fastsim = self.dataset_inst.has_tag("fastsim")
     channel = self.config_inst.channels.n.tautau
 
     # create all tau efficiencies
@@ -693,6 +711,7 @@ def tautau_trigger_weight(
         channel=channel,
         first_trigger_matched=tt_triggered,
         second_trigger_matched=ttj_triggered,
+        is_fastsim=is_fastsim,
     )
 
     # vbf
@@ -757,6 +776,7 @@ def tautau_trigger_weight(
             channel=channel,
             first_trigger_matched=tt_triggered,
             second_trigger_matched=ttj_triggered,
+            is_fastsim=is_fastsim,
         )
         if quadjet_applied:
             trigger_weight = ak.where(
@@ -802,6 +822,7 @@ def tautau_trigger_weight(
                 channel=channel,
                 first_trigger_matched=tt_triggered,
                 second_trigger_matched=ttj_triggered,
+                is_fastsim=is_fastsim,
             )
             if quadjet_applied:
                 trigger_weight = ak.where(

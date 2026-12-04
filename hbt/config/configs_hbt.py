@@ -9,6 +9,7 @@ from __future__ import annotations
 import os
 import sys
 import re
+import subprocess
 import itertools
 import functools
 
@@ -152,6 +153,43 @@ def add_config(
         processes=[procs.n.multiboson, procs.n.ewk],
     )
 
+    # fastsim processes
+    # in cmsdb, fastsim datasets map to the same physics processes as their fullsim counterparts, but here they need
+    # dedicated processes so that fastsim and fullsim datasets are neither stitched nor normalized together, and can be
+    # plotted separately; fastsim datasets are remapped to these processes when added below
+    # (note: ids are stored in the process_id column of selection outputs and should be kept stable)
+    fastsim_procs = {}
+    if any(dataset.has_tag("fastsim") for dataset in campaign.datasets):
+        for fullsim_name, fastsim_id, fullsim_parent_names in [
+            ("tt", 1400, []),
+            ("tt_sl", 1410, ["tt"]),
+            ("tt_dl", 1420, ["tt"]),
+            ("tt_fh", 1430, ["tt"]),
+            ("dy", 59000, []),
+            ("dy_m50toinf", 59100, ["dy"]),
+            ("dy_ee", 59200, ["dy"]),
+            ("dy_tautau", 59300, ["dy"]),
+            ("dy_mumu", 59400, ["dy"]),
+            ("dy_ee_m50toinf", 59210, ["dy_ee", "dy_m50toinf"]),
+            ("dy_tautau_m50toinf", 59310, ["dy_tautau", "dy_m50toinf"]),
+            ("dy_mumu_m50toinf", 59410, ["dy_mumu", "dy_m50toinf"]),
+        ]:
+            fullsim_proc = procs.get(fullsim_name)
+            fastsim_proc = od.Process(
+                name=f"{fullsim_name}_fastsim",
+                id=fastsim_id,
+                label=f"{fullsim_proc.label} (FastSim)",
+                color=fullsim_proc.color,
+                # copy cross sections to not share Number instances with the fullsim process
+                xsecs={ecm: xsec.copy() for ecm, xsec in fullsim_proc.xsecs.items()},
+                aux=dict(fullsim_proc.aux),
+            )
+            for fullsim_parent_name in fullsim_parent_names:
+                fastsim_procs[fullsim_parent_name].add_process(fastsim_proc)
+            if not fullsim_parent_names:
+                procs.add(fastsim_proc)
+            fastsim_procs[fullsim_name] = fastsim_proc
+
     cfg.x.hh_points = DotDict.wrap({
         "ggf_keys": ["kl"],
         "ggf": [
@@ -181,7 +219,9 @@ def add_config(
     process_names = [
         "data",
         "tt",
+        "tt_fastsim",
         "dy",
+        "dy_fastsim",
         "st",
         "w_lnu",
         "multiboson",
@@ -245,6 +285,11 @@ def add_config(
         "tt_sl_powheg",
         "tt_dl_powheg",
         "tt_fh_powheg",
+        *if_era(year=2024, values=[
+            "tt_sl_fastsim_powheg",
+            "tt_dl_fastsim_powheg",
+            "tt_fh_fastsim_powheg",
+        ]),
 
         # single top
         *if_not_era(year=2024, values=[
@@ -306,6 +351,9 @@ def add_config(
             "dy_tautau_m50toinf_0j_amcatnlo",
             "dy_tautau_m50toinf_1j_amcatnlo",
             "dy_tautau_m50toinf_2j_amcatnlo",
+            "dy_ee_m50toinf_fastsim_amcatnlo",
+            "dy_mumu_m50toinf_fastsim_amcatnlo",
+            "dy_tautau_m50toinf_fastsim_amcatnlo",
             # TODO: 2024: additional tautau kin filtered samples not ready yet
             # https://cms-pdmv-prod.web.cern.ch/grasp/samples?dataset_query=*DYto2Tau*Fil-Tau*&campaign=RunIII2024Summer24*GS # noqa: E501
         ]),
@@ -444,6 +492,16 @@ def add_config(
 
         # add the dataset
         dataset = cfg.add_dataset(campaign.get_dataset(dataset_name))
+        # remap fastsim datasets to the dedicated fastsim processes (see above)
+        if dataset.has_tag("fastsim"):
+            if len(dataset.processes) != 1 or dataset.processes.get_first().name not in fastsim_procs:
+                raise ValueError(
+                    f"fastsim dataset '{dataset.name}' must have exactly one process with a fastsim counterpart, "
+                    f"found {', '.join(dataset.processes.names())}",
+                )
+            fastsim_proc = fastsim_procs[dataset.processes.get_first().name]
+            dataset.processes.clear()
+            dataset.add_process(fastsim_proc)
         # add tags to datasets
         # real data
         if dataset.name.startswith("data_e_"):
@@ -487,7 +545,7 @@ def add_config(
                     else:
                         dataset.add_tag("dy_lep_taufilter_amcatnlo_2223")  # same, but including tau filtering
             elif year == 2024:
-                is_dy_inclusive = re.match(r"^dy_(tautau|ee|mumu)_m50toinf_amcatnlo$", dataset.name)
+                is_dy_inclusive = re.match(r"^dy_(tautau|ee|mumu)_m50toinf_(fastsim_)?amcatnlo$", dataset.name)
                 # tags for njet based stitching in amcatnlo
                 if re.match(r"^dy_tautau_m50toinf_(\dj_)?amcatnlo$", dataset.name):
                     dataset.add_tag("dy_tautau_amcatnlo_24")  # njet based stitching in the default selector
@@ -769,13 +827,13 @@ def add_config(
         "backgrounds": (backgrounds := [
             # ! this "mindlessly" includes all non-signal MC datasets from above
             dataset.name for dataset in cfg.datasets
-            if dataset.is_mc and not dataset.has_tag("signal")
+            if dataset.is_mc and not dataset.has_tag({"signal", "fastsim"}, mode=any)
         ]),
         "backgrounds_unstitched": (backgrounds_unstitched := [
             dataset.name for dataset in cfg.datasets
             if (
                 dataset.is_mc and
-                not dataset.has_tag("signal") and
+                not dataset.has_tag({"signal", "fastsim"}, mode=any) and
                 not dataset.has_tag({"dy_stitched", "w_lnu_stitched"}, mode=any)
             )
         ]),
@@ -1088,14 +1146,16 @@ def add_config(
             from columnflow.production.cms.btag import BTagWPSFConfig
 
             def dataset_groups(dataset_inst: od.Dataset) -> list[od.Dataset]:
-                # check which group the dataset belongs to
+                # check which group the dataset belongs to, fastsim and fullsim datasets of the same group are
+                # kept separate as their efficiencies differ
+                is_fastsim = dataset_inst.has_tag("fastsim")
                 for group_index in range(len(cfg.x.btag_wp_eff_groups)):
                     group_tag = f"btag_wp_eff_group_{group_index}"
                     if dataset_inst.has_tag(group_tag):
                         return [
                             _dataset_inst
                             for _dataset_inst in cfg.datasets
-                            if _dataset_inst.has_tag(group_tag)
+                            if _dataset_inst.has_tag(group_tag) and _dataset_inst.has_tag("fastsim") == is_fastsim
                         ]
                 raise NotImplementedError(f"btag WP efficiency group not implemented for dataset {dataset_inst.name}")
 
@@ -2075,6 +2135,21 @@ def add_config(
         add_external("dy_recoil_sf", (f"{central_hbt_dir}/central_dy_files/Recoil_corrections_v5.json.gz", "v1"))
         # tau and trigger specific files are not consistent across 2022/2023 and 2024 yet
         trigger_sf_internal_subpath = f"AnalysisCore-{cclub_long_hash}/data/TriggerScaleFactors"
+
+        # fastsim scale factors
+        if year == 2024:
+            fastsim_sfs_dir = f"{central_hbt_dir}/custom_fastsim_files"
+            add_external("fastsim_sf", {
+                "electron": (f"{fastsim_sfs_dir}/fastsim_sf_2024_Electron_wp80iso.correctionlib.json", "v1"),
+                "muon": (f"{fastsim_sfs_dir}/fastsim_sf_2024_Muon_pfiso_tight.correctionlib.json", "v1"),
+                "tau": (f"{fastsim_sfs_dir}/fastsim_sf_2024_Tau_medium.correctionlib.json", "v1"),
+            })
+            cfg.x.fastsim_sf_names = DotDict(
+                electron="fastsim_sf_2024_Electron_wp80iso",
+                muon="fastsim_sf_2024_Muon_pfiso_tight",
+                tau="fastsim_sf_2024_Tau_medium",
+            )
+
         if year in {2022, 2023}:
             # trigger scale factors
             add_external("trigger_sf_single_e", (cat_info.get_file("egm", "electronHlt.json.gz"), "v2"))
@@ -2278,6 +2353,8 @@ def add_config(
             dataset.x.event_weights = {"top_pt_weight": get_shifts("top_pt")}
         if dataset.has_tag("dy"):
             dataset.x.event_weights = {"dy_weight": get_shifts("dy_*")}
+        if dataset.has_tag("fastsim"):
+            dataset.x.event_weights = {**dataset.x("event_weights", {}), "fastsim_weight": []}
 
     cfg.x.shift_groups = {
         "jec": [
@@ -2398,6 +2475,29 @@ def add_config(
             # create the lfn base
             lfn_base = dir_cls(store_path, fs=fs)
 
+            # fastsim datasets are not available in the usual stores, so fall back to querying das
+            if dataset_inst.has_tag("fastsim") and not lfn_base.exists():
+                query = f"file dataset={dataset_key}"
+                if dataset_key.endswith("/USER"):
+                    query += " instance=prod/phys03"
+
+                code, out, _ = law.util.interruptable_popen(
+                    f"dasgoclient --query='{query}' --limit=0",
+                    shell=True,
+                    stdout=subprocess.PIPE,
+                    executable="/bin/bash",
+                    kill_timeout=1,
+                )
+                if code != 0:
+                    raise Exception(f"dasgoclient query failed:\n{out}")
+
+                lfns = {line.strip() for line in out.strip().split("\n") if line.strip().endswith(".root")}
+
+                if (broken_files := dataset_inst.get_info(shift_inst.name).x("broken_files", [])):
+                    lfns -= set(broken_files)
+
+                return sorted(lfns)
+
             # determine sub directories with numbering scheme
             if nano_creator == "uhh":
                 # custom nanos are always put into a single directory named "0"
@@ -2430,6 +2530,8 @@ def add_config(
         cfg.x.get_dataset_lfns_remote_fs = lambda dataset_inst: [
             f"local_fs_{cfg.campaign.x.custom['name']}{fs_postfix}",
             f"wlcg_fs_{cfg.campaign.x.custom['name']}{fs_postfix}",
+            # files of fastsim datasets are found via das (see above) and read via the global redirector
+            *(["wlcg_fs_global_redirector"] if dataset_inst.has_tag("fastsim") else []),
         ]
 
     ################################################################################################

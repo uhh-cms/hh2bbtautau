@@ -20,6 +20,7 @@ from hbt.production.weights import (
 )
 from hbt.production.tau import tau_weights
 from hbt.production.trigger_sf import trigger_weight
+from hbt.production.fastsim_sf import fastsim_weights
 from hbt.util import IF_DATASET_HAS_LHE_WEIGHTS, IF_RUN_3_2022_2023, IF_RUN_3_2024
 
 np = maybe_import("numpy")
@@ -169,6 +170,10 @@ def default(self: Producer, events: ak.Array, **kwargs) -> ak.Array:
         if self.has_dep(dy_weights):
             events = self[dy_weights](events, **kwargs)
 
+        # fastsim weights
+        if self.has_dep(fastsim_weights):
+            events = self[fastsim_weights](events, **kwargs)
+
     return events
 
 
@@ -190,6 +195,8 @@ def default_init(self: Producer, **kwargs) -> None:
             weight_producers.add(top_pt_weight)
         if self.dataset_inst.has_tag("dy"):
             weight_producers.add(dy_weights)
+        if self.dataset_inst.has_tag("fastsim"):
+            weight_producers.add(fastsim_weights)
 
         self.uses |= weight_producers
         self.produces |= weight_producers

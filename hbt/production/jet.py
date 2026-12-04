@@ -406,9 +406,10 @@ def quadjet_jet_trigger_sf(
         ("down", "_down"),
     ]:
         # get the inputs for this type of variation
+        # for fastsim, which has no trigger decision, use the data efficiency instead of the sf
         variable_map_syst = {
             **variable_map,
-            "corr_type": "sf",
+            "corr_type": "eff_data" if self.dataset_inst.has_tag("fastsim") else "sf",
             "syst": syst,
         }
         inputs = [variable_map_syst[inp.name] for inp in self.quadjet_trig_corrector.inputs]
